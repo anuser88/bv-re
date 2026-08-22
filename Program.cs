@@ -14,7 +14,8 @@ namespace bvre;
 class Program {
 	static async Task Main() {
 		Boost booster = new();
-		await booster.SetTarget(-1);
+		await booster.SetTargetPrj(-1);
+		await booster.SetTargetViews(-1);
 		await booster.GetProxies();
 		await booster.TestProxies();
 		await Task.Delay(2000);
@@ -62,7 +63,13 @@ public class Boost {
 	private static List<HttpClient>? ProxiedClients;
 	private static List<string>? ProxiesToUse;
 	private static StringContent? Payload;
-	private static string Target = "https://api.scratch.mit.edu/users/thanh_cundz/projects/1334396955/views";
+	private static string Target = "https://api.scratch.mit.edu/users/toilaquangbeo7/projects/1329297438/views";
+	private static int CurrViews = 0;
+	private int TargetViews = -1;
+	public Boost()
+	{
+		CurrViews = 0;
+	}
 	private async Task<string[]> GetProxiesFromSource(string ProxiesSource) {
 		try {
 			string content = await UnproxiedClient.GetStringAsync(ProxiesSource);
@@ -129,7 +136,7 @@ public class Boost {
 				ProxiedClients?.RemoveAt(i);
 			}
 		}
-		Console.WriteLine($"total {ProxiedClients?.Count} live proxies");
+		Console.WriteLine($"Total {ProxiedClients?.Count} live proxies");
 		ProxiesToUse = null;
 	}
 	private async Task<int> TestProxyWorker(int id) {
@@ -140,6 +147,10 @@ public class Boost {
 			if (statusCode == 200 || statusCode == 429) {
 				Console.WriteLine($"works: {id}");
 			}
+			if (statusCode == 200)
+				Interlocked.Increment(ref CurrViews);
+			if (CurrViews >= TargetViews && TargetViews != -1)
+				Environment.Exit(0);
 			return id;
 		} catch {
 			return -1;
@@ -160,9 +171,13 @@ public class Boost {
 			var res = await client?.PostAsync(Target, Payload)!;
 			int statusCode = (int)res.StatusCode;
 			Console.WriteLine($"received: {statusCode} {id}");
+			if (statusCode == 200)
+				Interlocked.Increment(ref CurrViews);
+			if (CurrViews >= TargetViews && TargetViews != -1)
+				Environment.Exit(0);
 		} catch {}
 	}
-	public async Task SetTarget(int id) {
+	public async Task SetTargetPrj(int id) {
 		int trueId = id;
 		if (trueId == -1) {
 			Console.Write("Enter project ID: ");
@@ -171,7 +186,6 @@ public class Boost {
 			}
 		}
 		if (trueId == -2) {
-			Target = "https://api.scratch.mit.edu/users/thanh_cundz/projects/1334396955/views";
 			return;
 		}
 		JsonDocument projectData = JsonDocument.Parse(
@@ -181,6 +195,14 @@ public class Boost {
 		string projectAuthorUsername = author.GetProperty("username").GetString()!;
 		Target = $"https://api.scratch.mit.edu/users/{projectAuthorUsername}/projects/{trueId}/views";
 		Console.WriteLine(Target);
+	}
+	public async Task SetTargetViews(int amt) {
+		if (amt == -1) {
+			Console.Write("Enter target views (relative, -1 to run until close): ");
+			if (!int.TryParse(Console.ReadLine(), out TargetViews)) {
+				TargetViews = -1;
+			}
+		}
 	}
 	private async Task<string[]> PM() {
 		try {
